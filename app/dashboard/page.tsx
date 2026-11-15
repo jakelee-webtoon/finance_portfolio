@@ -3,9 +3,6 @@
 import { useState, useEffect, useMemo, useCallback } from 'react';
 import { PieChart, Pie, Cell, ResponsiveContainer, Legend, Tooltip, LabelList } from 'recharts';
 import Table, { Column } from '@/components/Table';
-import NetWorthTrend from '@/components/NetWorthTrend';
-import type { AssistantSummary } from '@/types';
-import { getAssistantSummaries } from '@/lib/store';
 import { Asset, DashboardState, Liability, StockHolding } from '@/types';
 import { getDashboardState, getAssets, getLiabilities, getStockHoldings, setDashboardState, syncFromFirebase } from '@/lib/store';
 import { getExchangeRates } from '@/lib/exchangeRate';
@@ -23,7 +20,6 @@ export default function DashboardPage() {
   const [holdings, setHoldings] = useState<StockHolding[]>([]);
   const [exchangeRates, setExchangeRates] = useState<Record<string, number> | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [summaries, setSummaries] = useState<AssistantSummary[]>([]);
 
   useEffect(() => {
     if (isAuthenticated !== true) return;
@@ -33,7 +29,6 @@ export default function DashboardPage() {
       setAssets(getAssets());
       setLiabilities(getLiabilities());
       setHoldings(getStockHoldings());
-      setSummaries(getAssistantSummaries());
     };
 
     applyCachedData();
@@ -58,7 +53,6 @@ export default function DashboardPage() {
     const handleStateChange = () => {
       const newState = getDashboardState();
       setState(newState);
-      setSummaries(getAssistantSummaries());
     };
 
     // 커스텀 이벤트 리스너 (같은 페이지)
@@ -618,8 +612,6 @@ export default function DashboardPage() {
           </div>
 
           {/* Tables Row */}
-          <NetWorthTrend summaries={summaries} state={state} netWorth={netWorth} totalLiabilities={totalLiabilities} />
-
           <div className="grid grid-cols-12 gap-6 mb-8 items-start">
             {/* 자산 표 — 순자산 포함 / 기타 구분 */}
             <div className="col-span-12 lg:col-span-6 bg-white rounded-2xl shadow-sm border border-gray-100 overflow-hidden">
