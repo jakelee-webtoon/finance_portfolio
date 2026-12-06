@@ -23,6 +23,7 @@ export const FIRESTORE_COLLECTIONS = {
     label: 'Apartments',
     dateFields: ['as_of_date'],
   },
+  // Keep the legacy collection mapping for restoring existing backups and pending writes.
   income: {
     collectionName: 'income',
     storageKey: 'finance-income',

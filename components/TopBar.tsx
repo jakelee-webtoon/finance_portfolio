@@ -4,6 +4,7 @@ import { type CSSProperties, type MouseEvent, type PointerEvent, useEffect, useR
 import { useRouter } from 'next/navigation';
 import { DashboardState, Scope } from '@/types';
 import { getDashboardState, setDashboardState } from '@/lib/store';
+import { seoulDate } from '@/lib/calendar';
 import ExchangeRateDisplay from '@/components/ExchangeRateDisplay';
 import { signOutFirebase } from '@/lib/firebase';
 import {
@@ -38,7 +39,19 @@ export default function TopBar() {
   const suppressSettingsClickRef = useRef(false);
 
   useEffect(() => {
-    setState(getDashboardState());
+    const savedState = getDashboardState();
+    const currentMonth = seoulDate().slice(0, 7);
+    const initialState = savedState.baseMonth === currentMonth
+      ? savedState
+      : { ...savedState, baseMonth: currentMonth };
+    setState(initialState);
+    if (initialState !== savedState) {
+      // Keep the chosen month for this visit, but use the current month again
+      // the next time the app is opened.
+      setDashboardState(initialState);
+      window.dispatchEvent(new Event('storage'));
+      window.dispatchEvent(new CustomEvent('dashboardStateChanged', { detail: initialState }));
+    }
     const preferences = getAppPreferences();
     setAppPreferences(preferences);
     applyAppPreferences(preferences);

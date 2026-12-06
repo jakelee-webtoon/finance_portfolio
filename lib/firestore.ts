@@ -27,7 +27,7 @@ import { parseStoredJson } from './storageJson';
 
 // db가 null이면 함수들이 에러를 반환하도록 처리
 // (런타임에만 체크, 빌드 시 에러 방지)
-import { DashboardState, Asset, Income, Liability, StockHolding, Apartment, Salary, LedgerEntry, MonthlyPlanEntry, AssistantSummary } from '@/types';
+import { DashboardState, Asset, Liability, StockHolding, Apartment, Salary, LedgerEntry, MonthlyPlanEntry, AssistantSummary } from '@/types';
 
 type FirestoreEntity = { id: string };
 
@@ -300,31 +300,6 @@ export async function getApartments(): Promise<Apartment[]> {
 
 export async function setApartments(apartments: Apartment[]): Promise<void> {
   await saveCollection(apartments, FIRESTORE_COLLECTIONS.apartments);
-}
-
-// Income
-export async function getIncome(): Promise<Income[]> {
-  if (typeof window === 'undefined') return [];
-  if (!db) {
-    throw new Error('서버 자료를 불러오지 못했습니다.');
-  }
-  
-  try {
-    const q = query(collection(db, getCollectionPath('income')), orderBy('as_of_date', 'desc'));
-    const querySnapshot = await getDocs(q);
-    return querySnapshot.docs.map(doc => ({
-      id: doc.id,
-      ...doc.data(),
-      as_of_date: timestampToDate(doc.data().as_of_date).toISOString().split('T')[0],
-    } as Income));
-  } catch (error) {
-    // Fallback to localStorage
-    throw new Error('서버 자료를 불러오지 못했습니다.');
-  }
-}
-
-export async function setIncome(income: Income[]): Promise<void> {
-  await saveCollection(income, FIRESTORE_COLLECTIONS.income);
 }
 
 // Liabilities

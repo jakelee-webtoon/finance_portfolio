@@ -35,7 +35,7 @@ const helpMessage = '자산구성, 부채, 월간플랜을 앱 데이터로 계�
 const helpResult: AssistantResult = {
   kind: 'info',
   title: '예시 질문',
-  detail: '현금/수입/가계부는 값이 입력된 뒤부터 답합니다.',
+  detail: '가계부에 내역이 입력된 뒤부터 현금흐름을 계산합니다.',
   items: [
     { title: '자산구성 설명해줘' },
     { title: '보강해야 할 점 알려줘' },

@@ -1,4 +1,3 @@
-import { toKrwAmount } from '@/lib/investments';
 import { getExchangeRates } from '@/lib/exchangeRate';
 import { calculateFinancialSummary, belongsToScope } from '@/lib/financialSummary';
 import { buildFinanceSnapshot } from '@/lib/assistantSnapshot';
@@ -6,7 +5,6 @@ import { buildAssistantSummary, refreshAssistantSummary } from '@/lib/assistantS
 import {
   getAssets,
   getDashboardState,
-  getIncome,
   getLedgerEntries,
   getLiabilities,
   getMonthlyPlanEntries,
@@ -23,7 +21,6 @@ const VIEW_PATHS: Record<AssistantView, string> = {
   portfolio: '/portfolio',
   'monthly-plan': '/monthly-plan',
   cash: '/cash',
-  income: '/income',
   ledger: '/ledger',
   stocks: '/stocks',
   isa: '/isa',
@@ -148,7 +145,7 @@ export async function executeAssistantStep(step: AssistantStep): Promise<Assista
       return {
         message: `${assistantSummary.month} 재무상태를 점검했습니다.`,
         results: [result('report', `${assistantSummary.month} 재무상태 점검`, cashflow ? `순현금흐름 ${krw(cashflow.netCashflow)} · 저축률 ${cashflow.savingsRate ?? '계산 불가'}%` : `순자산 ${krw(assistantSummary.snapshot.netWorth)}`, [
-          ...(!hasLedgerData ? [{ title: '현금흐름 제외', detail: '현금/수입/가계부 탭은 아직 사용 중이 아니라 이번 점검에서는 자산·부채 중심으로 봅니다.' }] : []),
+          ...(!hasLedgerData ? [{ title: '현금흐름 제외', detail: '가계부에 해당 월 기록이 없어 이번 점검에서는 자산·부채 중심으로 봅니다.' }] : []),
           ...assistantSummary.briefings.monthly.map((line) => ({ title: '월간 요약', detail: line })),
           ...assistantSummary.aggregates.riskSignals.slice(0, 4).map((signal) => ({ title: signal.level === 'critical' ? '위험 신호' : '점검 신호', detail: signal.message })),
         ], 'dashboard')],
@@ -295,29 +292,8 @@ export async function executeAssistantStep(step: AssistantStep): Promise<Assista
     case 'query_cashflow': {
       const assistantSummary = await summaryForAssistant();
       const dataQuality = assistantSummary.aggregates.dataQuality;
-      if (dataQuality.currentMonthLedgerEntryCount === 0 && dataQuality.incomeCount === 0 && dataQuality.cashAssetCount === 0) {
-        return unavailableTabResult('현금흐름 데이터 없음', '현금/수입/가계부 탭을 아직 사용하지 않아 현금흐름은 답하지 않겠습니다.', 'cash');
-      }
-      if (dataQuality.currentMonthLedgerEntryCount === 0 && dataQuality.incomeCount > 0) {
-        const scope = getDashboardState().scope;
-        const rates = await getExchangeRates();
-        const incomes = getIncome().filter(entry => belongsToScope(entry.owner, scope));
-        const monthlyIncome = incomes.reduce((sum, entry) => {
-          const amount = toKrwAmount(entry.amount, entry.currency, rates);
-          if (entry.period === 'monthly') return sum + amount;
-          if (entry.period === 'yearly') return sum + amount / 12;
-          return sum;
-        }, 0);
-        const oneTimeIncome = incomes.filter(entry => entry.period === 'one-time')
-          .reduce((sum, entry) => sum + toKrwAmount(entry.amount, entry.currency, rates), 0);
-        return {
-          message: '수입 탭 기준으로만 확인했습니다.',
-          results: [result('cashflow', '수입 데이터만 있음', `월 환산 정기 수입 ${krw(monthlyIncome)}`, [
-            ...(oneTimeIncome > 0 ? [{ title: '등록된 일회성 수입', detail: `${krw(oneTimeIncome)} · 정기 월 환산에서 제외` }] : []),
-            { title: '주의', detail: '가계부 지출/저축 데이터가 없어 순현금흐름과 저축률은 계산하지 않았습니다.' },
-            { title: '자동 응답 조건', detail: '가계부에 지출/저축을 입력하면 현금흐름, 저축률, 고정비 비율까지 자동 계산합니다.' },
-          ], 'income')],
-        };
+      if (dataQuality.currentMonthLedgerEntryCount === 0 && dataQuality.cashAssetCount === 0) {
+        return unavailableTabResult('현금흐름 데이터 없음', '가계부에 해당 월의 수입·지출·저축 내역이 없어 현금흐름을 계산할 수 없습니다.', 'cash');
       }
       const cashflow = assistantSummary.snapshot.cashflow;
       return {
@@ -338,7 +314,7 @@ export async function executeAssistantStep(step: AssistantStep): Promise<Assista
       return {
         message: `${assistantSummary.month} 월간 리포트입니다.`,
         results: [result('report', `${assistantSummary.month} 월간 리포트`, hasLedgerData && cashflow ? `수입 ${krw(cashflow.income)} · 지출 ${krw(cashflow.expense)} · 저축률 ${cashflow.savingsRate ?? '계산 불가'}%` : `순자산 ${krw(assistantSummary.snapshot.netWorth)} · 현금흐름 제외`, [
-          ...(!hasLedgerData ? [{ title: '현금흐름 제외', detail: '현금/수입/가계부 탭은 아직 사용 중이 아니라 월간 수입·지출 요약은 제외했습니다.' }] : []),
+          ...(!hasLedgerData ? [{ title: '현금흐름 제외', detail: '가계부에 해당 월 기록이 없어 월간 수입·지출 요약은 제외했습니다.' }] : []),
           ...assistantSummary.briefings.monthly.map((line) => ({ title: '월간 브리핑', detail: line })),
           ...(hasLedgerData ? assistantSummary.briefings.spending.slice(0, 2).map((line) => ({ title: '소비 패턴', detail: line })) : []),
           ...assistantSummary.briefings.assets.slice(0, 2).map((line) => ({ title: '자산 점검', detail: line })),

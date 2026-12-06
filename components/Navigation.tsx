@@ -30,7 +30,6 @@ export default function Navigation() {
     { href: '/stocks', label: '주식' },
     { href: '/salary', label: '연봉' },
     { href: '/cash', label: '현금' },
-    { href: '/income', label: '수입' },
     { href: '/ledger', label: '가계부' },
   ];
 
@@ -42,7 +41,7 @@ export default function Navigation() {
     { href: '/dashboard', label: '대시보드', icon: '⌂' },
     { href: '/portfolio', label: '포트폴리오', icon: '◇' },
     { href: '/monthly-plan', label: '플랜', icon: '✓' },
-    { href: '/apartment', label: '아파트', icon: '▥' },
+    { href: '/rsu', label: 'RSU', icon: '₩' },
   ];
   const isPrimaryRoute = primaryNavItems.some((item) => item.href === currentItem.href);
 

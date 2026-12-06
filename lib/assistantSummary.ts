@@ -7,14 +7,13 @@ import {
   getAssets,
   getAssistantSummaries,
   getDashboardState,
-  getIncome,
   getLedgerEntries,
   getLiabilities,
   getMonthlyPlanEntries,
   getStockHoldings,
   upsertAssistantSummaries,
 } from '@/lib/store';
-import type { Asset, AssistantSummary, DashboardState, Income, LedgerEntry, Liability, MonthlyPlanEntry, StockHolding } from '@/types';
+import type { Asset, AssistantSummary, DashboardState, LedgerEntry, Liability, MonthlyPlanEntry, StockHolding } from '@/types';
 
 const CATEGORY_LABELS: Record<string, string> = {
   cash: '현금성',
@@ -113,7 +112,7 @@ function buildAggregates(
   ledgerEntries: LedgerEntry[],
   monthlyPlans: MonthlyPlanEntry[],
   cashflow: ReturnType<typeof buildFinanceSnapshot>,
-  counts: { assetCount: number; cashAssetCount: number; liabilityCount: number; holdingCount: number; incomeCount: number }
+  counts: { assetCount: number; cashAssetCount: number; liabilityCount: number; holdingCount: number }
 ): AssistantSummary['aggregates'] {
   const monthsCovered = [...new Set([...previousMonths(month, 6), ...ledgerEntries.map((entry) => entry.month || monthKey(entry.date))])].sort();
   const monthlyCashflow = monthsCovered.map((entryMonth) => ({
@@ -171,7 +170,6 @@ function buildAggregates(
       cashAssetCount: counts.cashAssetCount,
       liabilityCount: counts.liabilityCount,
       holdingCount: counts.holdingCount,
-      incomeCount: counts.incomeCount,
       ledgerEntryCount: ledgerEntries.length,
       currentMonthLedgerEntryCount: ledgerEntries.filter((entry) => (entry.month || monthKey(entry.date)) === month).length,
       planEntryCount: monthlyPlans.length,
@@ -216,7 +214,7 @@ function buildBriefings(summary: ReturnType<typeof calculateFinancialSummary>, c
       `수입 ${krw(cashflow.totals.income)}, 지출 ${krw(cashflow.totals.expense)}, 저축 ${krw(cashflow.totals.savings)}입니다.`,
       `저축률은 ${cashflow.totals.savingsRate === null ? '계산 불가' : `${cashflow.totals.savingsRate}%`}입니다.`,
     ] : [
-      '현금/수입/가계부 탭은 아직 사용 중이 아니라 월간 수입·지출·저축률은 계산하지 않습니다.',
+      '가계부에 해당 월 기록이 없어 월간 수입·지출·저축률은 계산하지 않습니다.',
       `자산/부채 기준 순자산은 ${krw(summary.netWorth)}입니다.`,
     ],
     spending: usesLedger && topCategories.length ? topCategories : ['가계부 탭 데이터가 없어 지출 패턴은 계산하지 않습니다.'],
@@ -227,7 +225,7 @@ function buildBriefings(summary: ReturnType<typeof calculateFinancialSummary>, c
     cashflow: usesLedger ? [
       `고정비/저축성 반복 항목은 ${krw(aggregates.fixedCosts.amount)}로 수입 대비 ${aggregates.fixedCosts.incomePercent === null ? '계산 불가' : `${aggregates.fixedCosts.incomePercent}%`}입니다.`,
       aggregates.weeklyCashflow.length ? `최근 주차 순현금흐름: ${aggregates.weeklyCashflow.map((entry) => `${entry.weekStart} ${krw(entry.netCashflow)}`).slice(-4).join(' · ')}` : '주차별 현금흐름 데이터가 부족합니다.',
-    ] : ['현금흐름은 가계부 또는 수입 데이터가 들어오면 자동으로 계산합니다.'],
+    ] : ['가계부에 수입·지출·저축 내역을 입력하면 현금흐름을 계산합니다.'],
     assets: [
       `자산 ${krw(summary.totalAssets)}, 부채 ${krw(summary.totalLiabilities)}, 순자산 ${krw(summary.netWorth)}입니다.`,
       `자산 데이터 ${aggregates.dataQuality.assetCount}건, 부채 ${aggregates.dataQuality.liabilityCount}건, 보유종목 ${aggregates.dataQuality.holdingCount}건 기준입니다.`,
@@ -260,7 +258,6 @@ export function buildAssistantSummaryFromData({
   assets,
   liabilities,
   holdings,
-  income,
   ledgerEntries,
   monthlyPlans,
   now = new Date(),
@@ -270,7 +267,6 @@ export function buildAssistantSummaryFromData({
   assets: Asset[];
   liabilities: Liability[];
   holdings: StockHolding[];
-  income?: Income[];
   ledgerEntries: LedgerEntry[];
   monthlyPlans: MonthlyPlanEntry[];
   now?: Date;
@@ -279,7 +275,6 @@ export function buildAssistantSummaryFromData({
   assets = assets.filter(entry => belongsToScope(entry.owner, state.scope));
   liabilities = liabilities.filter(entry => belongsToScope(entry.owner, state.scope));
   holdings = holdings.filter(entry => belongsToScope(entry.owner, state.scope));
-  income = income?.filter(entry => belongsToScope(entry.owner, state.scope));
   ledgerEntries = ledgerEntries.filter(entry => belongsToScope(entry.owner, state.scope));
   monthlyPlans = monthlyPlans.filter(entry => belongsToScope(entry.owner, state.scope));
   const month = state.baseMonth || seoulDate(now).slice(0, 7);
@@ -296,7 +291,6 @@ export function buildAssistantSummaryFromData({
     cashAssetCount: assets.filter((asset) => asset.category === 'cash').length,
     liabilityCount: liabilities.length,
     holdingCount: holdings.length,
-    incomeCount: income?.length ?? 0,
   });
   const assetAllocation = summary.assetCategoryTotals
     .filter((item) => !item.isOther)
@@ -345,7 +339,6 @@ export function buildAssistantSummary(now = new Date(), exchangeRates = getCache
     assets: getAssets(),
     liabilities: getLiabilities(),
     holdings: getStockHoldings(),
-    income: getIncome(),
     ledgerEntries: getLedgerEntries(),
     monthlyPlans: getMonthlyPlanEntries(),
     now,

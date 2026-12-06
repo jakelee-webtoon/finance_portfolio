@@ -29,16 +29,6 @@ export interface Liability extends BaseEntity {
   monthlyPayment?: number; // 월 총 납부액
 }
 
-export interface Income extends BaseEntity {
-  id: string;
-  source: string;
-  amount: number;
-  owner: 'husband' | 'wife' | 'joint';
-  category: 'salary' | 'bonus' | 'investment' | 'other';
-  currency: string;
-  period: 'monthly' | 'yearly' | 'one-time';
-}
-
 export interface Transaction extends BaseEntity {
   id: string;
   date: string; // YYYY-MM-DD
@@ -172,7 +162,6 @@ export interface AssistantSummary {
       cashAssetCount: number;
       liabilityCount: number;
       holdingCount: number;
-      incomeCount: number;
       ledgerEntryCount: number;
       currentMonthLedgerEntryCount: number;
       planEntryCount: number;

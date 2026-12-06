@@ -575,7 +575,7 @@ test('invalid backup and oversized atomic operation never partially write', asyn
   assert.equal(a.store.getPendingSaves().assets.length, 451);
 });
 
-test('income-only assistant respects scope, currency and excludes one-time recurring income', async () => {
+test('cashflow assistant ignores retired income-tab records', async () => {
   const server = new Map(); const a = device(server);
   const incomes = [
     { ...row('monthly-usd'), amount: 10, currency: 'USD', period: 'monthly' },
@@ -588,8 +588,8 @@ test('income-only assistant respects scope, currency and excludes one-time recur
   const rates = a.load(path.join(root, 'lib/exchangeRate.ts')).getFallbackRates();
   a.storage.set('exchange-rate-cache', JSON.stringify({ rates: { ...rates, USD_TO_KRW: 1600 }, version: 2, timestamp: Date.now() }));
   const outcome = await a.load(path.join(root, 'lib/assistantExecutor.ts')).executeAssistantStep({ action: 'query_cashflow', payload: {} });
-  assert.match(JSON.stringify(outcome), /16,100/);
-  assert.match(JSON.stringify(outcome), /500원/);
+  assert.match(JSON.stringify(outcome), /현금흐름 데이터 없음/);
+  assert.doesNotMatch(JSON.stringify(outcome), /16,100|500원/);
   assert.doesNotMatch(JSON.stringify(outcome), /999,999/);
 });
 

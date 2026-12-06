@@ -1,6 +1,6 @@
 import { buildRsuAssets, getRsuAssetIds } from '@/lib/rsuAssets';
 import { seoulDate } from '@/lib/calendar';
-import { DashboardState, Asset, Income, Transaction, Portfolio, Liability, StockHolding, Apartment, Salary, Scope, LedgerEntry, MonthlyPlanEntry, AssistantSummary } from '@/types';
+import { DashboardState, Asset, Transaction, Portfolio, Liability, StockHolding, Apartment, Salary, Scope, LedgerEntry, MonthlyPlanEntry, AssistantSummary } from '@/types';
 import { mockTransactions, mockPortfolios } from '@/data/mockData';
 import { FIRESTORE_COLLECTIONS, applyItemChanges, stableData, type ItemChange, type FirestoreCollectionKey } from '@/lib/persistenceConfig';
 import { parseStoredJson } from '@/lib/storageJson';
@@ -272,7 +272,6 @@ export const saveLiabilities = (items: Liability[], deletedIds: string[] = [], e
 export const saveStockHoldings = (items: StockHolding[], deletedIds: string[] = [], expectedItems?: StockHolding[]) => saveCollectionItems('stockHoldings', items, deletedIds, expectedItems);
 export const saveLedgerEntries = (items: LedgerEntry[], deletedIds: string[] = [], expectedItems?: LedgerEntry[]) => saveCollectionItems('ledgerEntries', items, deletedIds, expectedItems);
 export const saveApartments = (items: Apartment[], deletedIds: string[] = [], expectedItems?: Apartment[]) => saveCollectionItems('apartments', items, deletedIds, expectedItems);
-export const saveIncome = (items: Income[], deletedIds: string[] = [], expectedItems?: Income[]) => saveCollectionItems('income', items, deletedIds, expectedItems);
 export const saveSalaries = (items: Salary[], deletedIds: string[] = [], expectedItems?: Salary[]) => saveCollectionItems('salaries', items, deletedIds, expectedItems);
 
 const FIREBASE_SYNC_TTL_MS = 30_000;
@@ -313,8 +312,6 @@ async function performFirebaseSync(): Promise<boolean> {
         .then((salaries: Salary[]) => updateUnchangedCache(FIRESTORE_COLLECTIONS.salaries.storageKey, salaries)),
       firestore.getApartments()
         .then((apartments: Apartment[]) => updateUnchangedCache(FIRESTORE_COLLECTIONS.apartments.storageKey, apartments)),
-      firestore.getIncome()
-        .then((income: Income[]) => updateUnchangedCache(FIRESTORE_COLLECTIONS.income.storageKey, income)),
       firestore.getLiabilities()
         .then((liabilities: Liability[]) => updateUnchangedCache(FIRESTORE_COLLECTIONS.liabilities.storageKey, liabilities)),
       firestore.getLedgerEntries()
@@ -403,14 +400,6 @@ export async function setAssets(assets: Asset[]): Promise<void> {
 }
 
 // 동기 버전 (기존 코드 호환성 유지 - 기본 export)
-export function getIncome(): Income[] {
-  return readLocalJson<Income[]>(FIRESTORE_COLLECTIONS.income.storageKey, []);
-}
-
-export async function setIncome(income: Income[]): Promise<void> {
-  throw new Error('전체 목록 교체 저장은 비활성화되었습니다. 항목별 저장을 사용해주세요.');
-}
-
 export function getTransactions(): Transaction[] {
   if (typeof window === 'undefined') return mockTransactions;
   const stored = localStorage.getItem('finance-transactions');

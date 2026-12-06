@@ -1,4 +1,4 @@
-import { Asset, Income, Transaction, Portfolio, Liability, StockHolding, Apartment } from '@/types';
+import { Asset, Transaction, Portfolio, Liability, StockHolding, Apartment } from '@/types';
 
 const today = new Date();
 const currentMonth = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}`;
@@ -70,45 +70,6 @@ export const mockAssets: Asset[] = [
     source_type: 'manual',
     as_of_date: currentDate,
     last_modified_by: 'wife',
-  },
-];
-
-export const mockIncome: Income[] = [
-  {
-    id: 'income-1',
-    source: '급여',
-    amount: 5000000,
-    owner: 'husband',
-    category: 'salary',
-    currency: 'KRW',
-    period: 'monthly',
-    source_type: 'manual',
-    as_of_date: currentDate,
-    last_modified_by: 'husband',
-  },
-  {
-    id: 'income-2',
-    source: '급여',
-    amount: 4000000,
-    owner: 'wife',
-    category: 'salary',
-    currency: 'KRW',
-    period: 'monthly',
-    source_type: 'manual',
-    as_of_date: currentDate,
-    last_modified_by: 'wife',
-  },
-  {
-    id: 'income-3',
-    source: '배당금',
-    amount: 500000,
-    owner: 'joint',
-    category: 'investment',
-    currency: 'KRW',
-    period: 'yearly',
-    source_type: 'manual',
-    as_of_date: currentDate,
-    last_modified_by: 'husband',
   },
 ];
 

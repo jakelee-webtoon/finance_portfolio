@@ -18,7 +18,6 @@ const APP_ROUTES = new Set([
   '/stocks',
   '/salary',
   '/cash',
-  '/income',
   '/ledger',
   '/other',
 ]);

@@ -27,7 +27,6 @@ export const assistantViews = [
   'portfolio',
   'monthly-plan',
   'cash',
-  'income',
   'ledger',
   'stocks',
   'isa',

@@ -5,15 +5,14 @@ import { getPlanActualAmount } from '@/lib/monthlyPlans';
 import { calculateFinancialSummary, belongsToScope } from '@/lib/financialSummary';
 import { buildFinanceSnapshot } from '@/lib/assistantSnapshot';
 import { buildAssistantSummaryFromData } from '@/lib/assistantSummary';
-import { getAssets, getDashboardState, getIncome, getLedgerEntries, getLiabilities, getMonthlyPlanEntries, getStockHoldings, getTransactions } from '@/lib/store';
-import type { Asset, DashboardState, Income, LedgerEntry, Liability, MonthlyPlanEntry, StockHolding, Transaction } from '@/types';
+import { getAssets, getDashboardState, getLedgerEntries, getLiabilities, getMonthlyPlanEntries, getStockHoldings, getTransactions } from '@/lib/store';
+import type { Asset, DashboardState, LedgerEntry, Liability, MonthlyPlanEntry, StockHolding, Transaction } from '@/types';
 
 export type FinanceAssistantData = {
   state: DashboardState;
   assets: Asset[];
   liabilities: Liability[];
   holdings: StockHolding[];
-  income: Income[];
   transactions: Transaction[];
   ledgerEntries: LedgerEntry[];
   monthlyPlans: MonthlyPlanEntry[];
@@ -56,7 +55,6 @@ export function collectFinanceAssistantData(): FinanceAssistantData {
     assets: getAssets(),
     liabilities: getLiabilities(),
     holdings: getStockHoldings(),
-    income: getIncome(),
     transactions: getTransactions(),
     ledgerEntries: getLedgerEntries(),
     monthlyPlans: getMonthlyPlanEntries(),
@@ -70,7 +68,6 @@ export function buildFinanceChatContext(data = collectFinanceAssistantData(), no
     assets: data.assets.filter(entry => belongsToScope(entry.owner, scope)),
     liabilities: data.liabilities.filter(entry => belongsToScope(entry.owner, scope)),
     holdings: data.holdings.filter(entry => belongsToScope(entry.owner, scope)),
-    income: data.income.filter(entry => belongsToScope(entry.owner, scope)),
     ledgerEntries: data.ledgerEntries.filter(entry => belongsToScope(entry.owner, scope)),
     monthlyPlans: data.monthlyPlans.filter(entry => belongsToScope(entry.owner, scope)),
   };
