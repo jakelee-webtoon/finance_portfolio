@@ -150,7 +150,7 @@ test('local assistant fallback handles monthly report requests without Gemini', 
   assert.equal(getLocalAssistantFallbackStep('그냥 잡담'), null);
 });
 
-test('assistant harness refuses unused cash income ledger tabs until data exists', async () => {
+test('assistant harness warns when ledger data is missing', async () => {
   const transactions = await executeAssistantStep({ action: 'query_transactions', payload: { month: '2026-10' } });
   assert.equal(transactions.results[0].kind, 'warning');
   assert.match(transactions.message, /가계부 탭에 거래가 없어/);
@@ -161,5 +161,5 @@ test('assistant harness refuses unused cash income ledger tabs until data exists
 
   const cashflow = await executeAssistantStep({ action: 'query_cashflow', payload: {} });
   assert.equal(cashflow.results[0].kind, 'warning');
-  assert.match(cashflow.message, /현금\/수입\/가계부 탭을 아직 사용하지 않아/);
+  assert.match(cashflow.message, /가계부에 해당 월의 수입·지출·저축 내역이 없어/);
 });

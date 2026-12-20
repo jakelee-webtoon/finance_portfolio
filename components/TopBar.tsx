@@ -58,6 +58,16 @@ export default function TopBar() {
   }, []);
 
   useEffect(() => {
+    const syncState = () => setState(getDashboardState());
+    window.addEventListener('dashboardStateChanged', syncState);
+    window.addEventListener('storage', syncState);
+    return () => {
+      window.removeEventListener('dashboardStateChanged', syncState);
+      window.removeEventListener('storage', syncState);
+    };
+  }, []);
+
+  useEffect(() => {
     const topBar = topBarRef.current;
     if (!topBar) return;
 

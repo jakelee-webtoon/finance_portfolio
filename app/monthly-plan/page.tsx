@@ -1,13 +1,14 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Cell, Pie, PieChart, ResponsiveContainer, Tooltip } from 'recharts';
-import { MANAGED_PLAN_ITEMS, getPlanMonthlyTarget, getPlanAnnualTarget, getManagedPlanItem, getPlanActualAmount, defaultPlanId } from '@/lib/monthlyPlans';
+import { MANAGED_PLAN_ITEMS, buildMissingManagedPlanEntries, getPlanYearMonths, getPlanAnnualTarget, getManagedPlanItem, getPlanActualAmount } from '@/lib/monthlyPlans';
 import { seoulDate } from '@/lib/calendar';
 import MobileHelp from '@/components/MobileHelp';
 import { DashboardState, MonthlyPlanEntry, PlanCategory } from '@/types';
 import {
   getDashboardState,
+  setDashboardState,
   getMonthlyPlanEntries,
   upsertMonthlyPlanEntries,
   syncFromFirebase,
@@ -29,6 +30,8 @@ export default function MonthlyPlanPage() {
   const [state, setState] = useState<DashboardState | null>(null);
   const [monthlyPlans, setMonthlyPlans] = useState<MonthlyPlanEntry[]>([]);
   const [hasLoadedMonthlyPlans, setHasLoadedMonthlyPlans] = useState(false);
+  const [isCreatingPlans, setIsCreatingPlans] = useState(false);
+  const creatingPlansRef = useRef(false);
 
   useEffect(() => {
     if (isAuthenticated !== true) return;
@@ -88,7 +91,7 @@ export default function MonthlyPlanPage() {
       const matchingEntries = monthlyPlans.filter(entry =>
         entry.month.startsWith(`${year}-`) && getManagedPlanItem(entry)?.key === item.key
       );
-      const annualTarget = getPlanAnnualTarget(item, year);
+      const annualTarget = getPlanAnnualTarget(item, year, monthlyPlans);
       const actual = matchingEntries.reduce((sum, entry) => sum + getPlanActualAmount(entry), 0);
       const pct = annualTarget > 0 ? Math.min(100, (actual / annualTarget) * 100) : 0;
       const currentEntry = matchingEntries.find((entry) => entry.month === state.baseMonth);
@@ -121,44 +124,45 @@ export default function MonthlyPlanPage() {
   }, [monthlyPlans, state]);
   const annualActualTotal = annualActuals.reduce((sum, item) => sum + item.actual, 0);
 
-  const createDefaultMonthlyPlan = useCallback(async () => {
-    if (!hasLoadedMonthlyPlans || !state?.baseMonth) return;
-    const today = seoulDate();
-    const currentUser: 'husband' | 'wife' = state.scope === 'wife' ? 'wife' : 'husband';
-    const missingEntries: MonthlyPlanEntry[] = MANAGED_PLAN_ITEMS
-      .filter(item => !monthlyPlans.some(entry =>
-        entry.month === state.baseMonth &&
-        (entry.planKey === item.key || (
-          entry.owner === item.owner &&
-          entry.category === item.category &&
-          getManagedPlanItem(entry)?.key === item.key
-        ))
-      ))
-      .map((entry) => {
-        const { owner, category, title } = entry;
-        const monthlyTarget = getPlanMonthlyTarget(entry, state.baseMonth);
-        return {
-          id: defaultPlanId(state.baseMonth, entry.key),
-          planKey: entry.key,
-          owner,
-          category,
-          title,
-          month: state.baseMonth,
-          targetAmount: monthlyTarget,
-          actualAmount: 0,
-          isCompleted: false,
-          notes: '',
-          source_type: 'manual' as const,
-          as_of_date: today,
-          last_modified_by: currentUser,
-        };
-      });
-
-    if (missingEntries.length === 0) return;
-    const nextEntries = [...monthlyPlans, ...missingEntries];
-    setMonthlyPlans(nextEntries);
-    await upsertMonthlyPlanEntries(missingEntries, monthlyPlans);
+  const createPlans = useCallback(async (months: string[]) => {
+    if (!hasLoadedMonthlyPlans || !state || creatingPlansRef.current) return;
+    const currentUser = state.scope === 'wife' ? 'wife' : 'husband';
+    const missingEntries = buildMissingManagedPlanEntries(monthlyPlans, months, seoulDate(), currentUser);
+    if (!missingEntries.length) return;
+    creatingPlansRef.current = true;
+    setIsCreatingPlans(true);
+    try {
+      setMonthlyPlans([...monthlyPlans, ...missingEntries]);
+      await upsertMonthlyPlanEntries(missingEntries, monthlyPlans);
+    } finally {
+      creatingPlansRef.current = false;
+      setIsCreatingPlans(false);
+    }
   }, [hasLoadedMonthlyPlans, monthlyPlans, state]);
+
+  const year = state?.baseMonth.slice(0, 4) || '';
+  const yearMonths = useMemo(() => getPlanYearMonths(year), [year]);
+  const missingYearCount = useMemo(() =>
+    buildMissingManagedPlanEntries(monthlyPlans, yearMonths, '', 'husband').length, [monthlyPlans, yearMonths]);
+  const missingMonthCount = useMemo(() => state
+    ? buildMissingManagedPlanEntries(monthlyPlans, [state.baseMonth], '', 'husband').length : 0, [monthlyPlans, state]);
+  const yearOptions = useMemo(() => {
+    const currentYear = Number(seoulDate().slice(0, 4));
+    return [...new Set([
+      ...Array.from({ length: 4 }, (_, index) => String(currentYear - 1 + index)),
+      ...(year ? [year] : []),
+      ...monthlyPlans.map(entry => entry.month.slice(0, 4)).filter(value => /^\d{4}$/.test(value)),
+    ])].sort();
+  }, [year, monthlyPlans]);
+
+  const changeMonth = (month: string) => {
+    if (!state || !/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) return;
+    const next = { ...state, baseMonth: month };
+    setState(next);
+    setDashboardState(next);
+    window.dispatchEvent(new CustomEvent('dashboardStateChanged', { detail: next }));
+    window.dispatchEvent(new Event('storage'));
+  };
 
   const updateMonthlyPlanEntry = useCallback(async (id: string, patch: Partial<MonthlyPlanEntry>) => {
     if (!hasLoadedMonthlyPlans) return;
@@ -206,6 +210,34 @@ export default function MonthlyPlanPage() {
               </MobileHelp>
             </div>
             <p className="mt-1 hidden text-sm text-gray-500 md:block">{state.baseMonth} 기준 투자, 저축, 현금 확보 실행표</p>
+            <div className="mt-4 flex flex-wrap items-end gap-3">
+              <label className="text-xs font-semibold text-gray-600">
+                <span className="mb-1 block">조회 연도</span>
+                <select value={year} onChange={event => changeMonth(`${event.target.value}-01`)}
+                  className="h-10 rounded-lg border border-gray-300 bg-white px-3 text-sm text-gray-900">
+                  {yearOptions.map(option => <option key={option} value={option}>{option}년</option>)}
+                </select>
+              </label>
+              <label className="text-xs font-semibold text-gray-600">
+                <span className="mb-1 block">조회 월</span>
+                <select value={state.baseMonth.slice(5, 7)} onChange={event => changeMonth(`${year}-${event.target.value}`)}
+                  className="h-10 rounded-lg border border-gray-300 bg-white px-3 text-sm text-gray-900">
+                  {Array.from({ length: 12 }, (_, index) => {
+                    const month = String(index + 1).padStart(2, '0');
+                    return <option key={month} value={month}>{index + 1}월</option>;
+                  })}
+                </select>
+              </label>
+              {missingYearCount > 0 && (
+                <button type="button" disabled={isCreatingPlans} onClick={() => createPlans(yearMonths)}
+                  className="h-10 rounded-lg bg-blue-600 px-4 text-sm font-semibold text-white hover:bg-blue-700 disabled:opacity-50">
+                  {year}년 전체 플랜 만들기
+                </button>
+              )}
+            </div>
+            {missingYearCount > 0 && (
+              <p className="mt-2 text-xs text-gray-500">기존 항목은 유지하고 비어 있는 월의 항목만 만듭니다. 목표는 이전 설정을 참고합니다.</p>
+            )}
           </div>
 
           <div className="mobile-metrics grid grid-cols-12 gap-4 mb-6">
@@ -222,13 +254,14 @@ export default function MonthlyPlanPage() {
                   <h2 className="text-lg font-bold text-gray-900">이번 달 실행 계획</h2>
                   <p className="text-xs text-gray-500 mt-1">종한/민지별 목표와 완료 여부를 관리합니다.</p>
                 </div>
-                {currentMonthPlans.length === 0 ? (
+                {missingMonthCount > 0 ? (
                   <button
                     type="button"
-                    onClick={createDefaultMonthlyPlan}
+                    disabled={isCreatingPlans}
+                    onClick={() => createPlans([state.baseMonth])}
                     className="rounded-lg bg-blue-500 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-600"
                   >
-                    월간 플랜 만들기
+                    {currentMonthPlans.length === 0 ? '월간 플랜 만들기' : '누락 항목 만들기'}
                   </button>
                 ) : (
                   <div className="text-xs font-semibold text-blue-600 bg-blue-50 px-3 py-1.5 rounded-lg">

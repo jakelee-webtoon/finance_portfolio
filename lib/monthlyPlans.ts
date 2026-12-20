@@ -32,10 +32,55 @@ export function getPlanMonthlyTarget(item: (typeof MANAGED_PLAN_ITEMS)[number], 
   return item.monthlyTarget;
 }
 
-export function getPlanAnnualTarget(item: (typeof MANAGED_PLAN_ITEMS)[number], year: string): number {
+export function getPlanYearMonths(year: string): string[] {
+  if (!/^\d{4}$/.test(year)) return [];
   const firstMonth = year === '2026' ? 8 : 1;
-  return Array.from({ length: 13 - firstMonth }, (_, i) => `${year}-${String(i + firstMonth).padStart(2, '0')}`)
-    .reduce((sum, month) => sum + getPlanMonthlyTarget(item, month), 0);
+  return Array.from({ length: 13 - firstMonth }, (_, i) => `${year}-${String(i + firstMonth).padStart(2, '0')}`);
+}
+
+function getEffectivePlanTarget(item: (typeof MANAGED_PLAN_ITEMS)[number], month: string, entries: MonthlyPlanEntry[]): number {
+  const matching = entries.filter(entry => getManagedPlanItem(entry)?.key === item.key);
+  const current = matching.find(entry => entry.month === month);
+  if (current) return current.targetAmount;
+  const previous = matching.filter(entry => entry.month < month).sort((a, b) => b.month.localeCompare(a.month))[0];
+  return previous && previous.targetAmount !== getPlanMonthlyTarget(item, previous.month)
+    ? previous.targetAmount
+    : getPlanMonthlyTarget(item, month);
+}
+
+export function getPlanAnnualTarget(
+  item: (typeof MANAGED_PLAN_ITEMS)[number], year: string, entries: MonthlyPlanEntry[] = []
+): number {
+  return getPlanYearMonths(year).reduce((sum, month) => sum + getEffectivePlanTarget(item, month, entries), 0);
+}
+
+export function buildMissingManagedPlanEntries(
+  entries: MonthlyPlanEntry[], months: string[], date: string, modifiedBy: MonthlyPlanEntry['last_modified_by']
+): MonthlyPlanEntry[] {
+  const result: MonthlyPlanEntry[] = [];
+  for (const month of [...new Set(months)].filter(value => /^\d{4}-(0[1-9]|1[0-2])$/.test(value)).sort()) {
+    for (const item of MANAGED_PLAN_ITEMS) {
+      const matching = entries.filter(entry => getManagedPlanItem(entry)?.key === item.key);
+      if (matching.some(entry => entry.month === month)) continue;
+      const previous = matching.filter(entry => entry.month < month).sort((a, b) => b.month.localeCompare(a.month))[0];
+      result.push({
+        id: defaultPlanId(month, item.key),
+        planKey: item.key,
+        owner: item.owner,
+        category: item.category,
+        title: previous?.title || item.title,
+        month,
+        targetAmount: getEffectivePlanTarget(item, month, entries),
+        actualAmount: 0,
+        isCompleted: false,
+        notes: '',
+        source_type: 'manual',
+        as_of_date: date,
+        last_modified_by: modifiedBy,
+      });
+    }
+  }
+  return result;
 }
 
 export function defaultPlanId(month: string, key: string): string {

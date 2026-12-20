@@ -68,6 +68,22 @@ test('legacy plan names remain visible and new plan IDs are deterministic', () =
   assert.notEqual(plans.defaultPlanId('2026-11', 'wife-saving'), plans.defaultPlanId('2026-10', 'wife-saving'));
 });
 
+test('2027 plan creation fills missing months, carries edited targets, and preserves existing records', () => {
+  const previous = plan({ id: 'dec', planKey: 'wife-saving', month: '2026-12', targetAmount: 1700000 });
+  const january = plan({ id: 'jan', planKey: 'wife-saving', month: '2027-01', targetAmount: 1800000, actualAmount: 250000 });
+  const months = plans.getPlanYearMonths('2027');
+  const generated = plans.buildMissingManagedPlanEntries([previous, january], months, '2026-12-20', 'wife');
+  assert.equal(months.length, 12);
+  assert.equal(generated.length, 71);
+  assert.equal(generated.some(entry => entry.id === plans.defaultPlanId('2027-01', 'wife-saving')), false);
+  const february = generated.find(entry => entry.id === plans.defaultPlanId('2027-02', 'wife-saving'));
+  assert.equal(february.targetAmount, 1800000);
+  assert.equal(february.actualAmount, 0);
+  assert.equal(february.isCompleted, false);
+  assert.equal(plans.getPlanAnnualTarget(plans.MANAGED_PLAN_ITEMS.find(item => item.key === 'wife-saving'), '2027', [previous, january]), 21600000);
+  assert.equal(plans.buildMissingManagedPlanEntries([previous, january, ...generated], months, '2026-12-20', 'wife').length, 0);
+});
+
 test('repeated bills are not recreated when their amount or identifying fields are edited', () => {
   const previous = bill('source');
   const first = buildMissingFixedEntries([previous], '2026-10', '2026-10-01', 'husband');
