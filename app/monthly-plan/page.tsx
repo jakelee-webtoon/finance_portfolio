@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { Cell, Pie, PieChart, ResponsiveContainer, Tooltip } from 'recharts';
 import { MANAGED_PLAN_ITEMS, buildMissingManagedPlanEntries, getPlanYearMonths, getPlanAnnualTarget, getManagedPlanItem, getPlanActualAmount } from '@/lib/monthlyPlans';
 import { seoulDate } from '@/lib/calendar';
@@ -32,6 +32,17 @@ export default function MonthlyPlanPage() {
   const [hasLoadedMonthlyPlans, setHasLoadedMonthlyPlans] = useState(false);
   const [isCreatingPlans, setIsCreatingPlans] = useState(false);
   const creatingPlansRef = useRef(false);
+  const [showAddPlan, setShowAddPlan] = useState(false);
+  const [newMonth, setNewMonth] = useState('');
+  const [newOwner, setNewOwner] = useState<MonthlyPlanEntry['owner']>('husband');
+  const [newTitle, setNewTitle] = useState('');
+  const [newAmount, setNewAmount] = useState('');
+  const [newCategory, setNewCategory] = useState<PlanCategory>('fixed_expense');
+  const [addError, setAddError] = useState('');
+  const [isSavingPlan, setIsSavingPlan] = useState(false);
+  const newPlanId = useRef('');
+  const savingPlanRef = useRef(false);
+  const prefillHandled = useRef(false);
 
   useEffect(() => {
     if (isAuthenticated !== true) return;
@@ -58,17 +69,18 @@ export default function MonthlyPlanPage() {
 
   const currentMonthPlans = useMemo(() => {
     if (!state?.baseMonth) return [];
-    const monthEntries = monthlyPlans
-      .filter((entry) => entry.month === state.baseMonth)
-      .filter(isManagedPlanEntry);
+    const monthEntries = monthlyPlans.filter((entry) => entry.month === state.baseMonth);
     if (state.scope === 'combined') return monthEntries;
     return monthEntries.filter((entry) => entry.owner === state.scope);
   }, [monthlyPlans, state]);
 
   const visiblePlanOwners = useMemo(() => {
-    if (!state || state.scope === 'combined') return ['husband', 'wife'] as const;
+    if (!state || state.scope === 'combined') {
+      return currentMonthPlans.some(entry => entry.owner === 'joint')
+        ? ['husband', 'wife', 'joint'] as const : ['husband', 'wife'] as const;
+    }
     return [state.scope] as const;
-  }, [state]);
+  }, [state, currentMonthPlans]);
 
   const planSummary = useMemo(() => {
     const target = currentMonthPlans.reduce((sum, entry) => sum + entry.targetAmount, 0);
@@ -109,7 +121,8 @@ export default function MonthlyPlanPage() {
   const annualActuals = useMemo(() => {
     if (!state?.baseMonth) return [];
     const year = state.baseMonth.slice(0, 4);
-    return MANAGED_PLAN_ITEMS.map((item, index) => {
+    type AnnualRow = { key: string; owner: MonthlyPlanEntry['owner']; name: string; actual: number; color: string };
+    const managed: AnnualRow[] = MANAGED_PLAN_ITEMS.map((item, index) => {
       const entries = monthlyPlans.filter((entry) =>
         entry.month.startsWith(`${year}-`) && getManagedPlanItem(entry)?.key === item.key
       );
@@ -120,7 +133,19 @@ export default function MonthlyPlanPage() {
         actual: entries.reduce((sum, entry) => sum + getPlanActualAmount(entry), 0),
         color: ANNUAL_ACTUAL_COLORS[index],
       };
-    }).filter((item) => state.scope === 'combined' || item.owner === state.scope);
+    });
+    const custom = new Map<string, AnnualRow>();
+    for (const entry of monthlyPlans) {
+      if (!entry.month.startsWith(`${year}-`) || getManagedPlanItem(entry)) continue;
+      const key = JSON.stringify([entry.owner, entry.category, entry.title]);
+      const existing = custom.get(key);
+      if (existing) existing.actual += getPlanActualAmount(entry);
+      else custom.set(key, {
+        key, owner: entry.owner, name: `${getOwnerLabel(entry.owner)} · ${entry.title}`,
+        actual: getPlanActualAmount(entry), color: ANNUAL_ACTUAL_COLORS[(managed.length + custom.size) % ANNUAL_ACTUAL_COLORS.length],
+      });
+    }
+    return [...managed, ...custom.values()].filter((item) => state.scope === 'combined' || item.owner === state.scope);
   }, [monthlyPlans, state]);
   const annualActualTotal = annualActuals.reduce((sum, item) => sum + item.actual, 0);
 
@@ -155,9 +180,79 @@ export default function MonthlyPlanPage() {
     ])].sort();
   }, [year, monthlyPlans]);
 
+  useEffect(() => {
+    if (!hasLoadedMonthlyPlans || prefillHandled.current) return;
+    prefillHandled.current = true;
+    const params = new URLSearchParams(window.location.hash.slice(1));
+    if (params.get('addPlan') !== '1') return;
+    const month = params.get('month') || '';
+    const owner = params.get('owner');
+    const amount = params.get('amount') || '';
+    if (/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) setNewMonth(month);
+    else setNewMonth(getDashboardState().baseMonth);
+    if (owner === 'husband' || owner === 'wife' || owner === 'joint') setNewOwner(owner);
+    setNewTitle((params.get('title') || '').slice(0, 100));
+    if (/^\d{1,12}$/.test(amount)) setNewAmount(amount);
+    newPlanId.current = 'plan-custom-' + crypto.randomUUID();
+    setShowAddPlan(true);
+  }, [hasLoadedMonthlyPlans]);
+
+  const openAddPlan = () => {
+    setNewMonth(state?.baseMonth || '');
+    setNewOwner(state?.scope === 'wife' ? 'wife' : 'husband');
+    setNewTitle('');
+    setNewAmount('');
+    setNewCategory('fixed_expense');
+    setAddError('');
+    newPlanId.current = 'plan-custom-' + crypto.randomUUID();
+    setShowAddPlan(true);
+  };
+
+  const closeAddPlan = () => {
+    setShowAddPlan(false);
+    if (new URLSearchParams(window.location.hash.slice(1)).get('addPlan') === '1') {
+      window.history.replaceState(null, '', window.location.pathname + window.location.search);
+    }
+  };
+
+  const addPlan = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const amount = Number(newAmount);
+    if (!state || savingPlanRef.current || !newTitle.trim() ||
+        !/^\d{4}-(0[1-9]|1[0-2])$/.test(newMonth) || !Number.isSafeInteger(amount) || amount <= 0) return;
+    savingPlanRef.current = true;
+    setIsSavingPlan(true);
+    setAddError('');
+    const entry: MonthlyPlanEntry = {
+      id: newPlanId.current, month: newMonth, owner: newOwner, category: newCategory,
+      title: newTitle.trim(), targetAmount: amount, actualAmount: 0, isCompleted: false,
+      notes: '', source_type: 'manual', as_of_date: seoulDate(),
+      last_modified_by: state.scope === 'wife' ? 'wife' : 'husband',
+    };
+    try {
+      const saved = await upsertMonthlyPlanEntries([entry], monthlyPlans);
+      setMonthlyPlans(getMonthlyPlanEntries());
+      if (!saved) {
+        setAddError('서버 저장에 실패했습니다. 저장 상태에서 재시도해주세요.');
+        return;
+      }
+      const next = { ...state, baseMonth: newMonth,
+        scope: state.scope === 'combined' || state.scope === newOwner ? state.scope : 'combined' as const };
+      setState(next);
+      setDashboardState(next);
+      window.dispatchEvent(new CustomEvent('dashboardStateChanged', { detail: next }));
+      window.dispatchEvent(new Event('storage'));
+      closeAddPlan();
+    } finally {
+      savingPlanRef.current = false;
+      setIsSavingPlan(false);
+    }
+  };
+
   const changeMonth = (month: string) => {
     if (!state || !/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) return;
     const next = { ...state, baseMonth: month };
+    if (showAddPlan) closeAddPlan();
     setState(next);
     setDashboardState(next);
     window.dispatchEvent(new CustomEvent('dashboardStateChanged', { detail: next }));
@@ -235,6 +330,44 @@ export default function MonthlyPlanPage() {
                 </button>
               )}
             </div>
+            <button type="button" onClick={openAddPlan}
+              className="mt-3 rounded-lg border border-blue-200 bg-white px-4 py-2 text-sm font-semibold text-blue-700 hover:bg-blue-50">
+              항목 추가
+            </button>
+            {showAddPlan && (
+              <form onSubmit={addPlan} className="mt-4 grid gap-3 rounded-xl border border-blue-100 bg-white p-4 sm:grid-cols-2">
+                <label className="text-sm font-semibold text-gray-700">월
+                  <input type="month" required value={newMonth} onChange={e => setNewMonth(e.target.value)}
+                    className="mt-1 block w-full rounded-lg border border-gray-300 p-2 font-normal" />
+                </label>
+                <label className="text-sm font-semibold text-gray-700">소유자
+                  <select value={newOwner} onChange={e => setNewOwner(e.target.value as MonthlyPlanEntry['owner'])}
+                    className="mt-1 block w-full rounded-lg border border-gray-300 p-2 font-normal">
+                    <option value="husband">종한</option><option value="wife">민지</option><option value="joint">공동</option>
+                  </select>
+                </label>
+                <label className="text-sm font-semibold text-gray-700">항목명
+                  <input required maxLength={100} value={newTitle} onChange={e => setNewTitle(e.target.value)}
+                    className="mt-1 block w-full rounded-lg border border-gray-300 p-2 font-normal" />
+                </label>
+                <label className="text-sm font-semibold text-gray-700">목표 금액 (원)
+                  <input type="number" required min="1" step="1" value={newAmount} onChange={e => setNewAmount(e.target.value)}
+                    className="mt-1 block w-full rounded-lg border border-gray-300 p-2 font-normal" />
+                </label>
+                <label className="text-sm font-semibold text-gray-700">분류
+                  <select value={newCategory} onChange={e => setNewCategory(e.target.value as PlanCategory)}
+                    className="mt-1 block w-full rounded-lg border border-gray-300 p-2 font-normal">
+                    {(['fixed_expense', 'saving', 'investment', 'irregular_expense', 'cash_reserve', 'allowance', 'debt_repayment', 'income'] as PlanCategory[])
+                      .map(category => <option key={category} value={category}>{getPlanCategoryLabel(category)}</option>)}
+                  </select>
+                </label>
+                {addError && <p role="alert" className="text-sm text-red-600 sm:col-span-2">{addError}</p>}
+                <div className="flex gap-2 sm:col-span-2">
+                  <button type="submit" disabled={isSavingPlan} className="rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">저장</button>
+                  <button type="button" disabled={isSavingPlan} onClick={closeAddPlan} className="rounded-lg border px-4 py-2 text-sm">취소</button>
+                </div>
+              </form>
+            )}
             {missingYearCount > 0 && (
               <p className="mt-2 text-xs text-gray-500">기존 항목은 유지하고 비어 있는 월의 항목만 만듭니다. 목표는 이전 설정을 참고합니다.</p>
             )}
@@ -400,7 +533,7 @@ function MonthlyOwnerPlanCard({
   onTitleChange,
   onNotesChange,
 }: {
-  owner: 'husband' | 'wife';
+  owner: MonthlyPlanEntry['owner'];
   entries: MonthlyPlanEntry[];
   onToggle: (entry: MonthlyPlanEntry) => void;
   onAmountChange: (entry: MonthlyPlanEntry, field: 'targetAmount' | 'actualAmount', amount: number) => void;
@@ -569,9 +702,6 @@ function getPlanCategoryOrder(category: PlanCategory): number {
   return order[category];
 }
 
-function isManagedPlanEntry(entry: MonthlyPlanEntry): boolean {
-  return getManagedPlanItem(entry) != null;
-}
 
 function getOwnerLabel(owner: string): string {
   const labels: Record<string, string> = {
